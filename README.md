@@ -622,10 +622,11 @@ Extensions:
 ---
 ## Entities
 - **`JobPosting`** is the shared snapshot of a listing. It holds the title, employer, location, description text, and application URL. Finder reads `getWorkArrangements()` for the available modes. The single-value accessor `getWorkArrangement()` returns `UNKNOWN` for unspecified or multiple modes. `getStableId()` combines the source, board, and external posting ID so Finder can skip a posting it has already shown.
+- **`InternshipProfile`**  representes an extended profile attached to a given job posting that was saved to the shortlist. In addition to the JobPosting itself, it has fields deadline: LocalDateTime, applied: boolean, and attachmentId: String (Identifies a Resume object). 
 - **`User`** represents a student and has fields for their user ID, name, and email.
 - **`Resume`** represents one version of a student's resume, identified by an ID and described by a name and date.
 - **`QualificationProfile`** stores the student’s program, optional graduation year, skills, and internship preferences. Recommendations (UC7) and skill gap analysis (UC10) use the same saved profile. [Profile design](docs/design/profile.md)
-- **`Shortlist`** represents a user's collection of saved internship postings for UC8, UC11, and UC12. Its instance variables are `userId: String` and `postings: List<JobPosting>`. Its relevant methods are `getUserId()`, `addPosting(JobPosting)`, `removePosting(String stableId)`, `containsPosting(String stableId)`, and `getPostings()`. Duplicate detection uses each posting's stable ID.
+- **`Shortlist`** represents a user's collection of saved internship postings for UC8, UC11, and UC12. Its instance variables are `userId: String` and `postings: List<InternshipProfile>`. Its relevant methods are `getUserId()`, `addPosting(JobPosting)`, `removePosting(String stableId)`, `containsPosting(String stableId)`, and `getPostings()`. Duplicate detection uses each posting's stable ID.
 
 **Shared entity details for Shortlist and AI Resume Tailoring**
 
