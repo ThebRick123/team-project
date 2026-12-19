@@ -1,5 +1,6 @@
 package view;
 
+import interface_adapter.resume.SavedResumeRow;
 import interface_adapter.view_shortlist.ViewShortlistState;
 import interface_adapter.view_shortlist.ViewShortlistViewModel;
 import java.awt.BorderLayout;
@@ -7,19 +8,18 @@ import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTable;
-import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
+import java.util.Locale;
+import javax.swing.*;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
 
 /** Swing page for viewing saved internship postings. */
 public final class ShortlistView extends JPanel {
@@ -29,22 +29,55 @@ public final class ShortlistView extends JPanel {
   private final JButton refresh = new JButton("Refresh shortlist");
   private final JButton open = new JButton("Open application page");
   private final JButton remove = new JButton("Remove from Shortlist");
+  private final JButton editProfile = new JButton("Edit Profile");
+  private final Consumer<String> onEditProfile;
   private final JButton tailor = new JButton("Tailor Resume");
+  private final JButton viewAttachment =
+        new JButton("View Attachment");
 
   private final Consumer<String> onRemove;
   private final BiConsumer<String, String> onTailor;
 
+  private final PdfOpener pdfOpener =
+        new DesktopPdfOpener();
+
   private final DefaultTableModel tableModel =
-      new DefaultTableModel(new String[] {"Title", "Company", "Location"}, 0) {
-        @Override
-        public boolean isCellEditable(int row, int column) {
-          return false;
-        }
-      };
+        new DefaultTableModel(
+                new String[] {
+                    "Title", "Company", "Location", "Applied", "Deadline", "Resume"
+                }, 0) {
+
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+
+            @Override
+            public Class<?> getColumnClass(int column) {
+                if (column == 4) {
+                    return DeadlineCell.class;
+                }
+
+                return String.class;
+            }
+        };
 
   private final JTable table = new JTable(tableModel);
   private List<ViewShortlistState.Row> displayed = List.of();
   private boolean loading;
+
+  private static final DateTimeFormatter DEADLINE_FORMAT =
+          DateTimeFormatter.ofPattern(
+                  "MM/dd/yyyy, hh:mm a",
+                  Locale.ENGLISH);
+
+  private static final class DeadlineCell {
+    private final LocalDateTime deadline;
+
+    private DeadlineCell(LocalDateTime deadline) {
+        this.deadline = deadline;
+    }
+  }
 
   /**
    * Constructs the Shortlist page without removal support.
@@ -85,12 +118,26 @@ public final class ShortlistView extends JPanel {
    * @param onRemove action for removing a posting by stable ID
    * @param onTailor action receiving the posting ID and title
    */
+
   public ShortlistView(
-      ViewShortlistViewModel viewModel,
-      LinkOpener links,
-      Runnable reload,
-      Consumer<String> onRemove,
-      BiConsumer<String, String> onTailor) {
+          ViewShortlistViewModel viewModel,
+          LinkOpener links,
+          Runnable reload,
+          Consumer<String> onRemove,
+          BiConsumer<String, String> onTailor) {
+
+      this(viewModel, links, reload,
+              onRemove, onTailor, null);
+  }
+
+  public ShortlistView(
+          ViewShortlistViewModel viewModel,
+          LinkOpener links,
+          Runnable reload,
+          Consumer<String> onRemove,
+          BiConsumer<String, String> onTailor,
+          Consumer<String> onEditProfile) {
+
     super(new BorderLayout(12, 12));
 
     Objects.requireNonNull(viewModel);
@@ -99,6 +146,7 @@ public final class ShortlistView extends JPanel {
 
     this.onRemove = onRemove;
     this.onTailor = onTailor;
+    this.onEditProfile = onEditProfile;
 
     setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
 
@@ -112,7 +160,22 @@ public final class ShortlistView extends JPanel {
     add(header, BorderLayout.NORTH);
 
     table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    table.setAutoCreateRowSorter(true);
+    table.setRowSorter(createSorter());
+    table.setDefaultRenderer(
+        DeadlineCell.class,
+        new DefaultTableCellRenderer() {
+
+            @Override
+            protected void setValue(Object value) {
+
+                LocalDateTime deadline =
+                        ((DeadlineCell) value).deadline;
+
+                setText(deadline == null
+                        ? ""
+                        : deadline.format(DEADLINE_FORMAT));
+            }
+        });
     table.setRowHeight(30);
     table.setFillsViewportHeight(true);
 
@@ -145,8 +208,14 @@ public final class ShortlistView extends JPanel {
       actions.add(remove);
     }
 
+    if (onEditProfile != null) {
+        actions.add(editProfile);
+    }
+
+    actions.add(viewAttachment);
+
     if (onTailor != null) {
-      actions.add(tailor);
+        actions.add(tailor);
     }
 
     footer.add(address, BorderLayout.NORTH);
@@ -215,6 +284,36 @@ public final class ShortlistView extends JPanel {
           onRemove.accept(postingId);
         });
 
+    editProfile.addActionListener(event -> {
+
+        if (onEditProfile == null || loading) {
+            return;
+        }
+
+        int selected = table.getSelectedRow();
+
+        if (selected < 0) {
+            return;
+        }
+
+        int index = table.convertRowIndexToModel(selected);
+
+        if (index < 0 || index >= displayed.size()) {
+            return;
+        }
+
+        String postingId = displayed.get(index).getId();
+
+        if (postingId == null || postingId.isBlank()) {
+            return;
+        }
+
+        onEditProfile.accept(postingId);
+    });
+
+    viewAttachment.addActionListener(
+        event -> viewSelectedAttachment());
+
     tailor.addActionListener(
         event -> {
           if (onTailor == null || loading) {
@@ -251,21 +350,49 @@ public final class ShortlistView extends JPanel {
     render(viewModel.getState());
   }
 
-  private void render(ViewShortlistState state) {
+    private TableRowSorter<DefaultTableModel> createSorter() {
+        TableRowSorter<DefaultTableModel> sorter =
+                new TableRowSorter<>(tableModel);
+
+        sorter.setComparator(4, (left, right) -> {
+
+            boolean descending =
+                    sorter.getSortKeys().stream()
+                            .anyMatch(key ->
+                                    key.getColumn() == 4
+                                            && key.getSortOrder()
+                                            == SortOrder.DESCENDING);
+
+            Comparator<LocalDateTime> comparator =
+                    descending
+                            ? Comparator.nullsFirst(Comparator.naturalOrder())
+                            : Comparator.nullsLast(Comparator.naturalOrder());
+
+            return comparator.compare(
+                    ((DeadlineCell) left).deadline,
+                    ((DeadlineCell) right).deadline);
+        });
+        return sorter;
+    }
+
+    private void render(ViewShortlistState state) {
     displayed = state.getRows();
     loading = state.isLoading();
 
     table.clearSelection();
     tableModel.setRowCount(0);
 
-    for (ViewShortlistState.Row row : displayed) {
-      tableModel.addRow(
-          new Object[] {
-            row.getTitle(),
-            row.getCompany(),
-            row.getLocation()
-          });
-    }
+   for (ViewShortlistState.Row row : displayed) {
+       tableModel.addRow(
+               new Object[] {
+                       row.getTitle(),
+                       row.getCompany(),
+                       row.getLocation(),
+                       row.isApplied() ? "Yes" : "No",
+                       new DeadlineCell(row.getDeadline()),
+                       row.getAttachedResumeName()
+               });
+   }
 
     if (!state.getMessage().isEmpty()) {
       status.setText(state.getMessage());
@@ -305,9 +432,50 @@ public final class ShortlistView extends JPanel {
             && displayed.get(index).getId() != null
             && !displayed.get(index).getId().isBlank());
 
+    editProfile.setEnabled(
+        onEditProfile != null && valid && !loading
+                && displayed.get(index).getId() != null
+                && !displayed.get(index).getId().isBlank());
+
+    viewAttachment.setEnabled(
+        valid && !loading
+                && displayed.get(index).getAttachedResume() != null);
+
     tailor.setEnabled(
         onTailor != null && valid && !loading
             && displayed.get(index).getId() != null
             && !displayed.get(index).getId().isBlank());
+  }
+
+  private void viewSelectedAttachment() {
+    int selected = table.getSelectedRow();
+
+    if (selected < 0 || loading) {
+        return;
+    }
+
+    int index = table.convertRowIndexToModel(selected);
+
+    if (index < 0 || index >= displayed.size()) {
+        return;
+    }
+
+    SavedResumeRow resume =
+            displayed.get(index).getAttachedResume();
+
+    if (resume == null) {
+        return;
+    }
+
+    try {
+        if (!pdfOpener.open(resume.getPdf())) {
+            status.setText(
+                    "Opening PDFs is not supported on this computer.");
+            status.setForeground(new Color(160, 30, 30));
+        }
+    } catch (IOException exception) {
+        status.setText("Could not open the attached PDF.");
+        status.setForeground(new Color(160, 30, 30));
+    }
   }
 }

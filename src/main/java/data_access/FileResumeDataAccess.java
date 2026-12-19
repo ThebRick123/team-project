@@ -27,6 +27,8 @@ import use_case.resume.create_resume.CreateResumeDataAccessInterface;
 import use_case.resume.delete_resume.DeleteResumeDataAccessInterface;
 import use_case.resume.import_resume.ImportResumeDataAccessInterface;
 import use_case.resume.view_resume.ViewResumeDataAccessInterface;
+import use_case.edit_internship_profile.InternshipProfileResumeDataAccessInterface;
+import use_case.view_shortlist.ViewShortlistResumeDataAccessInterface;
 
 /** Stores every saved resume as one UTF-8 JSON array, using whole-file replacement. */
 public final class FileResumeDataAccess
@@ -34,7 +36,10 @@ public final class FileResumeDataAccess
         ImportResumeDataAccessInterface,
         DeleteResumeDataAccessInterface,
         ViewResumeDataAccessInterface,
-        TailorResumeDataAccessInterface {
+        TailorResumeDataAccessInterface,
+        InternshipProfileResumeDataAccessInterface,
+        ViewShortlistResumeDataAccessInterface
+{
   private final Path path;
 
   /** Uses the supplied file, creating its parent directory on the first save. */

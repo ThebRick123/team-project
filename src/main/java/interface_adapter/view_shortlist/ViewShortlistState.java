@@ -1,5 +1,8 @@
 package interface_adapter.view_shortlist;
 
+import interface_adapter.resume.SavedResumeRow;
+
+import java.time.LocalDateTime;
 import java.util.List;
 
 /** Immutable presentation state for the View Shortlist use case. */
@@ -43,15 +46,65 @@ public final class ViewShortlistState {
     private final String company;
     private final String location;
     private final String applicationUrl;
+    private final boolean applied;
+    private final LocalDateTime deadline;
+    private final SavedResumeRow attachedResume;
 
     /** Constructs a display row for a saved internship posting. */
     public Row(
-        String id, String title, String company, String location, String applicationUrl) {
+            String id,
+            String title,
+            String company,
+            String location,
+            String applicationUrl) {
+
+      this(id, title, company, location,
+              applicationUrl, false, null);
+    }
+
+    public Row(
+            String id,
+            String title,
+            String company,
+            String location,
+            String applicationUrl,
+            LocalDateTime deadline) {
+
+      this(id, title, company, location,
+              applicationUrl, false, deadline);
+    }
+
+    public Row(
+            String id,
+            String title,
+            String company,
+            String location,
+            String applicationUrl,
+            boolean applied,
+            LocalDateTime deadline) {
+
+      this(id, title, company, location,
+              applicationUrl, applied, deadline, null);
+    }
+
+    public Row(
+            String id,
+            String title,
+            String company,
+            String location,
+            String applicationUrl,
+            boolean applied,
+            LocalDateTime deadline,
+            SavedResumeRow attachedResume) {
+
       this.id = id;
       this.title = title;
       this.company = company;
       this.location = location;
       this.applicationUrl = applicationUrl;
+      this.applied = applied;
+      this.deadline = deadline;
+      this.attachedResume = attachedResume;
     }
 
     public String getId() {
@@ -72,6 +125,24 @@ public final class ViewShortlistState {
 
     public String getApplicationUrl() {
       return applicationUrl;
+    }
+
+    public boolean isApplied() {
+      return applied;
+    }
+
+    public LocalDateTime getDeadline() {
+      return deadline;
+    }
+
+    public String getAttachedResumeName() {
+      return attachedResume == null
+              ? ""
+              : attachedResume.getName();
+    }
+
+    public SavedResumeRow getAttachedResume() {
+      return attachedResume;
     }
   }
 }

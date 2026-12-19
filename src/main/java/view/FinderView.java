@@ -68,10 +68,16 @@ public final class FinderView extends JPanel {
       new JComboBox<>(WorkArrangementFilter.values());
   private final Source source;
   private final CompanySelector companies;
+
   private final JButton search = new JButton("Search");
   private final JButton open = new JButton("Open application page");
-  private final JButton saveToShortlist = new JButton("Save to Shortlist");
+  private final JButton saveToShortlist =
+          new JButton("Quicksave to Shortlist");
   private final Consumer<String> onSaveToShortlist;
+  private final JButton editInternshipProfile =
+          new JButton("Save to Shortlist");
+  private final Consumer<String> onEditInternshipProfile;
+
   private boolean loading;
   private final JTextField link = new JTextField();
   private final JTextArea status = new JTextArea();
@@ -106,18 +112,35 @@ public final class FinderView extends JPanel {
     this(controller, viewModel, linkOpener, sourceLabel, source, boardNames, null);
   }
 
+  public FinderView(
+          SearchJobsController controller,
+          SearchJobsViewModel viewModel,
+          LinkOpener linkOpener,
+          String sourceLabel,
+          Source source,
+          Map<String, String> boardNames,
+          Consumer<String> onSaveToShortlist) {
+
+    this(controller, viewModel, linkOpener,
+            sourceLabel, source, boardNames,
+            onSaveToShortlist, null);
+  }
+
   /** Builds controls and attribution with an optional shortlist action. */
   public FinderView(
-      SearchJobsController controller,
-      SearchJobsViewModel viewModel,
-      LinkOpener linkOpener,
-      String sourceLabel,
-      Source source,
-      Map<String, String> boardNames,
-      Consumer<String> onSaveToShortlist) {
-    super(new BorderLayout(12, 12));
-    this.onSaveToShortlist = onSaveToShortlist;
+          SearchJobsController controller,
+          SearchJobsViewModel viewModel,
+          LinkOpener linkOpener,
+          String sourceLabel,
+          Source source,
+          Map<String, String> boardNames,
+          Consumer<String> onSaveToShortlist,
+          Consumer<String> onEditInternshipProfile) {
 
+    super(new BorderLayout(12, 12));
+
+    this.onSaveToShortlist = onSaveToShortlist;
+    this.onEditInternshipProfile = onEditInternshipProfile;
     companies =
         boardNames.isEmpty()
             ? null
@@ -353,6 +376,25 @@ public final class FinderView extends JPanel {
           });
     }
 
+    if (onEditInternshipProfile != null) {
+      actions.add(editInternshipProfile);
+
+      editInternshipProfile.addActionListener(event -> {
+        int selected = table.getSelectedRow();
+
+        if (selected < 0) {
+          return;
+        }
+
+        int index = table.convertRowIndexToModel(selected);
+
+        if (index >= 0 && index < rows.size()) {
+          onEditInternshipProfile.accept(
+                  rows.get(index).getId());
+        }
+      });
+    }
+
     if (source == Source.JOOBLE) {
       actions.add(more);
     }
@@ -471,5 +513,8 @@ public final class FinderView extends JPanel {
     // Allow saving any selected posting, even during an active search.
     saveToShortlist.setEnabled(
         onSaveToShortlist != null && valid);
+
+    editInternshipProfile.setEnabled(
+            onEditInternshipProfile != null && valid);
   }
 }

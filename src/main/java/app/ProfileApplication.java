@@ -33,9 +33,13 @@ import use_case.recommendation.RecommendationInteractor;
 import use_case.recommendation.RecommendationOutputBoundary;
 import use_case.remove_from_shortlist.RemoveFromShortlistDataAccessInterface;
 import use_case.update_profile.UpdateProfileInteractor;
+import use_case.view_shortlist.ViewShortlistDataAccessInterface;
+import use_case.view_shortlist.ViewShortlistResumeDataAccessInterface;
 import view.LinkOpener;
 import view.ProfileView;
 import view.RecommendationView;
+import use_case.edit_internship_profile.InternshipProfileMode;
+
 
 /** Wires profile, recommendations, Finder and optional shortlist functionality. */
 public final class ProfileApplication {
@@ -43,50 +47,115 @@ public final class ProfileApplication {
   private ProfileApplication() {}
 
   /** Builds the offline desktop application. */
-  public static JTabbedPane createTabs(
-      JobSource jobs,
-      ProfileRepository profiles,
-      ApplicationExecutors executors,
-      LinkOpener links,
-      String sourceLabel,
-      AddToShortlistDataAccessInterface shortlist,
-      RemoveFromShortlistDataAccessInterface removal,
-      BiConsumer<String, String> onTailor) {
+  public static <S extends AddToShortlistDataAccessInterface
+          & ViewShortlistDataAccessInterface>
+  JTabbedPane createTabs(
+          JobSource jobs,
+          ProfileRepository profiles,
+          ApplicationExecutors executors,
+          LinkOpener links,
+          String sourceLabel,
+          S shortlist,
+          ViewShortlistResumeDataAccessInterface resumeDataAccess,
+          RemoveFromShortlistDataAccessInterface removal,
+          BiConsumer<String, String> onTailor) {
+
+    return createTabs(
+            jobs,
+            profiles,
+            executors,
+            links,
+            sourceLabel,
+            shortlist,
+            resumeDataAccess,
+            removal,
+            onTailor,
+            null);
+  }
+
+  public static <S extends AddToShortlistDataAccessInterface
+          & ViewShortlistDataAccessInterface>
+  JTabbedPane createTabs(
+          JobSource jobs,
+          ProfileRepository profiles,
+          ApplicationExecutors executors,
+          LinkOpener links,
+          String sourceLabel,
+          S shortlist,
+          ViewShortlistResumeDataAccessInterface resumeDataAccess,
+          RemoveFromShortlistDataAccessInterface removal,
+          BiConsumer<String, String> onTailor,
+          EditInternshipProfileApplication editApplication) {
 
     Executor worker = executors.getLocalWorker();
     Executor ui = executors.getUi();
 
+    JTabbedPane tabs = new JTabbedPane();
+
     ShortlistConnections connections =
-        shortlist == null
-            ? null
-            : new ShortlistConnections(profiles, shortlist, worker, ui);
+            shortlist == null
+                    ? null
+                    : new ShortlistConnections(
+                    profiles,
+                    shortlist,
+                    worker,
+                    ui,
+                    tabs,
+                    editApplication);
 
     JComponent finder =
-        connections == null
-            ? FinderApplication.createView(
-                jobs, executors.getSearchWorker(), ui, links, sourceLabel)
-            : FinderApplication.createView(
-                jobs,
-                executors.getSearchWorker(),
-                ui,
-                links,
-                sourceLabel,
-                connections.boardsLookup,
-                connections.saveFromBoards);
+            connections == null
+                    ? FinderApplication.createView(
+                    jobs,
+                    executors.getSearchWorker(),
+                    ui,
+                    links,
+                    sourceLabel)
+                    : FinderApplication.createView(
+                    jobs,
+                    executors.getSearchWorker(),
+                    ui,
+                    links,
+                    sourceLabel,
+                    connections.boardsLookup,
+                    connections.saveFromBoards,
+                    connections.editFromBoards);
 
-    JTabbedPane tabs =
-        withFinder(
-            finder, jobs, profiles, executors,
-            links, sourceLabel, connections);
+    withFinder(
+            tabs,
+            finder,
+            jobs,
+            profiles,
+            executors,
+            links,
+            sourceLabel,
+            connections);
 
-    if (shortlist != null) {
+    if (connections != null) {
       if (removal == null) {
-        ShortlistTabApplication.addTab(
-            tabs, profiles, shortlist, worker, ui, links);
+        connections.reloadShortlist =
+                ShortlistTabApplication.addTab(
+                        tabs,
+                        profiles,
+                        shortlist,
+                        resumeDataAccess,
+                        worker,
+                        ui,
+                        links,
+                        editApplication);
       } else {
-        ShortlistTabApplication.addTab(
-            tabs, profiles, shortlist, removal,
-            worker, ui, links, onTailor);
+        connections.reloadShortlist =
+                ShortlistTabApplication.addTab(
+                        tabs,
+                        profiles,
+                        shortlist,
+                        resumeDataAccess,
+                        removal,
+                        worker,
+                        ui,
+                        links,
+                        onTailor,
+                        editApplication);
       }
     }
 
@@ -94,55 +163,123 @@ public final class ProfileApplication {
   }
 
   /** Builds the live desktop application with both search sources. */
-  public static JTabbedPane createLiveTabs(
-      JobSource jobs,
-      ProfileRepository profiles,
-      ApplicationExecutors executors,
-      LinkOpener links,
-      String sourceLabel,
-      Optional<PagedJobSearchSource> jooble,
-      AddToShortlistDataAccessInterface shortlist,
-      RemoveFromShortlistDataAccessInterface removal,
-      BiConsumer<String, String> onTailor) {
+  public static <S extends AddToShortlistDataAccessInterface
+          & ViewShortlistDataAccessInterface>
+  JTabbedPane createLiveTabs(
+          JobSource jobs,
+          ProfileRepository profiles,
+          ApplicationExecutors executors,
+          LinkOpener links,
+          String sourceLabel,
+          Optional<PagedJobSearchSource> jooble,
+          S shortlist,
+          ViewShortlistResumeDataAccessInterface resumeDataAccess,
+          RemoveFromShortlistDataAccessInterface removal,
+          BiConsumer<String, String> onTailor) {
+
+    return createLiveTabs(
+            jobs,
+            profiles,
+            executors,
+            links,
+            sourceLabel,
+            jooble,
+            shortlist,
+            resumeDataAccess,
+            removal,
+            onTailor,
+            null);
+  }
+
+  public static <S extends AddToShortlistDataAccessInterface
+          & ViewShortlistDataAccessInterface>
+  JTabbedPane createLiveTabs(
+          JobSource jobs,
+          ProfileRepository profiles,
+          ApplicationExecutors executors,
+          LinkOpener links,
+          String sourceLabel,
+          Optional<PagedJobSearchSource> jooble,
+          S shortlist,
+          ViewShortlistResumeDataAccessInterface resumeDataAccess,
+          RemoveFromShortlistDataAccessInterface removal,
+          BiConsumer<String, String> onTailor,
+          EditInternshipProfileApplication editApplication) {
 
     Executor worker = executors.getLocalWorker();
     Executor ui = executors.getUi();
 
+    JTabbedPane tabs = new JTabbedPane();
+
     ShortlistConnections connections =
-        shortlist == null
-            ? null
-            : new ShortlistConnections(profiles, shortlist, worker, ui);
+            shortlist == null
+                    ? null
+                    : new ShortlistConnections(
+                    profiles,
+                    shortlist,
+                    worker,
+                    ui,
+                    tabs,
+                    editApplication);
 
     JComponent finder =
-        connections == null
-            ? FinderApplication.createLiveView(
-                jobs, jooble, executors.getSearchWorker(),
-                ui, links, sourceLabel)
-            : FinderApplication.createLiveView(
-                jobs,
-                jooble,
-                executors.getSearchWorker(),
-                ui,
-                links,
-                sourceLabel,
-                connections.boardsLookup,
-                connections.joobleLookup,
-                connections.saveFromBoards,
-                connections.saveFromJooble);
+            connections == null
+                    ? FinderApplication.createLiveView(
+                    jobs,
+                    jooble,
+                    executors.getSearchWorker(),
+                    ui,
+                    links,
+                    sourceLabel)
+                    : FinderApplication.createLiveView(
+                    jobs,
+                    jooble,
+                    executors.getSearchWorker(),
+                    ui,
+                    links,
+                    sourceLabel,
+                    connections.boardsLookup,
+                    connections.joobleLookup,
+                    connections.saveFromBoards,
+                    connections.saveFromJooble,
+                    connections.editFromBoards,
+                    connections.editFromJooble);
 
-    JTabbedPane tabs =
-        withFinder(
-            finder, jobs, profiles, executors,
-            links, sourceLabel, connections);
+    withFinder(
+            tabs,
+            finder,
+            jobs,
+            profiles,
+            executors,
+            links,
+            sourceLabel,
+            connections);
 
-    if (shortlist != null) {
+    if (connections != null) {
       if (removal == null) {
-        ShortlistTabApplication.addTab(
-            tabs, profiles, shortlist, worker, ui, links);
+        connections.reloadShortlist =
+                ShortlistTabApplication.addTab(
+                        tabs,
+                        profiles,
+                        shortlist,
+                        resumeDataAccess,
+                        worker,
+                        ui,
+                        links,
+                        editApplication);
       } else {
-        ShortlistTabApplication.addTab(
-            tabs, profiles, shortlist, removal,
-            worker, ui, links, onTailor);
+        connections.reloadShortlist =
+                ShortlistTabApplication.addTab(
+                        tabs,
+                        profiles,
+                        shortlist,
+                        resumeDataAccess,
+                        removal,
+                        worker,
+                        ui,
+                        links,
+                        onTailor,
+                        editApplication);
       }
     }
 
@@ -150,41 +287,42 @@ public final class ProfileApplication {
   }
 
   private static JTabbedPane withFinder(
-      JComponent finder,
-      JobSource jobs,
-      ProfileRepository profiles,
-      ApplicationExecutors executors,
-      LinkOpener links,
-      String sourceLabel,
-      ShortlistConnections connections) {
+          JTabbedPane tabs,
+          JComponent finder,
+          JobSource jobs,
+          ProfileRepository profiles,
+          ApplicationExecutors executors,
+          LinkOpener links,
+          String sourceLabel,
+          ShortlistConnections connections) {
 
     Executor ui = executors.getUi();
 
     UiTasks tasks =
-        new UiTasks(executors.getLocalWorker(), ui);
+            new UiTasks(executors.getLocalWorker(), ui);
 
     Executor worker = executors.getLocalWorker();
     Executor searches = executors.getRecommendationWorker();
     // Queue behind pending profile saves without blocking local storage during network waits.
     Executor recommendations = worker == searches
-        ? worker : task -> worker.execute(() -> searches.execute(task));
+            ? worker : task -> worker.execute(() -> searches.execute(task));
     UiTasks recommendationTasks = new UiTasks(recommendations, ui);
 
     ProfileViewModel profile = new ProfileViewModel();
 
     CreateProfileController create =
-        new CreateProfileController(
-            new CreateProfileInteractor(
-                profiles, new CreateProfilePresenter(profile, ui)),
-            profile,
-            tasks);
+            new CreateProfileController(
+                    new CreateProfileInteractor(
+                            profiles, new CreateProfilePresenter(profile, ui)),
+                    profile,
+                    tasks);
 
     UpdateProfileController update =
-        new UpdateProfileController(
-            new UpdateProfileInteractor(
-                profiles, new UpdateProfilePresenter(profile, ui)),
-            profile,
-            tasks);
+            new UpdateProfileController(
+                    new UpdateProfileInteractor(
+                            profiles, new UpdateProfilePresenter(profile, ui)),
+                    profile,
+                    tasks);
 
     RecommendationViewModel results = new RecommendationViewModel();
 
@@ -193,48 +331,47 @@ public final class ProfileApplication {
 
     if (connections != null) {
       recommendationOutput =
-          new RecommendationPostingOutputDecorator(
-              connections.recommendationLookup, presenter);
+              new RecommendationPostingOutputDecorator(
+                      connections.recommendationLookup, presenter);
     }
 
     RecommendationController recommend =
-        new RecommendationController(
-            new RecommendationInteractor(
-                profiles,
-                jobs,
-                new KeywordInternshipMatcher(),
-                recommendationOutput),
-            results,
-            recommendationTasks);
+            new RecommendationController(
+                    new RecommendationInteractor(
+                            profiles,
+                            jobs,
+                            new KeywordInternshipMatcher(),
+                            recommendationOutput),
+                    results,
+                    recommendationTasks);
 
-    JTabbedPane tabs = new JTabbedPane();
     tabs.addTab("Finder", finder);
 
     ProfileView profileView =
-        new ProfileView(
-            create,
-            update,
-            profile,
-            () -> tabs.setSelectedIndex(tabs.indexOfTab("Recommendations")));
+            new ProfileView(
+                    create,
+                    update,
+                    profile,
+                    () -> tabs.setSelectedIndex(tabs.indexOfTab("Recommendations")));
 
     RecommendationView recommendationView =
-        new RecommendationView(
-            recommend,
-            results,
-            links,
-            sourceLabel,
-            () -> tabs.setSelectedComponent(profileView),
-            connections == null ? null : connections.saveFromRecommendations);
+            new RecommendationView(
+                    recommend,
+                    results,
+                    links,
+                    sourceLabel,
+                    () -> tabs.setSelectedComponent(profileView),
+                    connections == null ? null : connections.saveFromRecommendations);
 
     tabs.addTab("Profile", profileView);
     tabs.addTab("Recommendations", recommendationView);
 
     tabs.addChangeListener(
-        event -> {
-          if (tabs.getSelectedComponent() == recommendationView) {
-            recommend.open();
-          }
-        });
+            event -> {
+              if (tabs.getSelectedComponent() == recommendationView) {
+                recommend.open();
+              }
+            });
 
     profile.onSavedProfileChange(recommend::profileChanged);
     update.loadProfile();
@@ -245,62 +382,105 @@ public final class ProfileApplication {
   private static final class ShortlistConnections {
 
     private final SearchResultPostingLookup boardsLookup =
-        new SearchResultPostingLookup();
+            new SearchResultPostingLookup();
 
     private final SearchResultPostingLookup joobleLookup =
-        new SearchResultPostingLookup();
+            new SearchResultPostingLookup();
 
     private final SearchResultPostingLookup recommendationLookup =
-        new SearchResultPostingLookup();
+            new SearchResultPostingLookup();
 
     private final Consumer<String> saveFromBoards;
     private final Consumer<String> saveFromJooble;
     private final Consumer<String> saveFromRecommendations;
+    private final Consumer<String> editFromBoards;
+    private final Consumer<String> editFromJooble;
+
+    private Runnable reloadShortlist = () -> {};
 
     private ShortlistConnections(
-        ProfileRepository profiles,
-        AddToShortlistDataAccessInterface shortlist,
-        Executor worker,
-        Executor ui) {
+            ProfileRepository profiles,
+            AddToShortlistDataAccessInterface shortlist,
+            Executor worker,
+            Executor ui,
+            JTabbedPane tabs,
+            EditInternshipProfileApplication editApplication) {
 
       AddToShortlistViewModel model = new AddToShortlistViewModel();
 
       AddToShortlistPresenter presenter =
-          new AddToShortlistPresenter(model, ui);
+              new AddToShortlistPresenter(model, ui);
 
       AddToShortlistController controller =
-          new AddToShortlistController(
-              new AddToShortlistInteractor(shortlist, presenter));
+              new AddToShortlistController(
+                      new AddToShortlistInteractor(shortlist, presenter));
 
       model.addPropertyChangeListener(
-          event -> {
-            AddToShortlistState state = model.getState();
-            boolean success = !state.getSuccessMessage().isEmpty();
-            String message =
-                success ? state.getSuccessMessage() : state.getErrorMessage();
+              event -> {
+                AddToShortlistState state = model.getState();
+                boolean success = !state.getSuccessMessage().isEmpty();
+                if (success) {
+                  reloadShortlist.run();
+                }
+                String message =
+                        success ? state.getSuccessMessage() : state.getErrorMessage();
 
-            if (!message.isEmpty()) {
-              JOptionPane.showMessageDialog(
-                  null,
-                  message,
-                  "Shortlist",
-                  success
-                      ? JOptionPane.INFORMATION_MESSAGE
-                      : JOptionPane.WARNING_MESSAGE);
-            }
-          });
+                if (!message.isEmpty()) {
+                  JOptionPane.showMessageDialog(
+                          null,
+                          message,
+                          "Shortlist",
+                          success
+                                  ? JOptionPane.INFORMATION_MESSAGE
+                                  : JOptionPane.WARNING_MESSAGE);
+                }
+              });
 
       saveFromBoards =
-          new SaveToShortlistAction(
-              boardsLookup, profiles, controller, presenter, worker, ui);
+              new SaveToShortlistAction(
+                      boardsLookup, profiles, controller, presenter, worker, ui);
 
       saveFromJooble =
-          new SaveToShortlistAction(
-              joobleLookup, profiles, controller, presenter, worker, ui);
+              new SaveToShortlistAction(
+                      joobleLookup, profiles, controller, presenter, worker, ui);
 
       saveFromRecommendations =
-          new SaveToShortlistAction(
-              recommendationLookup, profiles, controller, presenter, worker, ui);
+              new SaveToShortlistAction(
+                      recommendationLookup, profiles, controller, presenter, worker, ui);
+
+      if (editApplication == null) {
+        editFromBoards = null;
+        editFromJooble = null;
+      } else {
+        EditInternshipProfileAction editor =
+                new EditInternshipProfileAction(
+                        tabs,
+                        profiles,
+                        editApplication,
+                        worker,
+                        ui,
+                        () -> reloadShortlist.run(),
+                        InternshipProfileMode.CREATE);
+
+        Consumer<String> onFailure =
+                message -> JOptionPane.showMessageDialog(
+                        tabs,
+                        message,
+                        "Save to Shortlist",
+                        JOptionPane.ERROR_MESSAGE);
+
+        editFromBoards =
+                new EditSearchResultProfileAction(
+                        boardsLookup,
+                        editor,
+                        onFailure);
+
+        editFromJooble =
+                new EditSearchResultProfileAction(
+                        joobleLookup,
+                        editor,
+                        onFailure);
+      }
     }
   }
 }

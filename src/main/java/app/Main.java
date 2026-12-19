@@ -189,6 +189,13 @@ public final class Main {
     FileResumeDataAccess resumes =
         new FileResumeDataAccess(resumesPath);
 
+    EditInternshipProfileApplication editApplication =
+            new EditInternshipProfileApplication(
+                    shortlist,
+                    resumes,
+                    executors.getLocalWorker(),
+                    executors.getUi());
+
     DesktopLinkOpener links = new DesktopLinkOpener();
 
     // Assemble the AI resume tailoring use case.
@@ -227,8 +234,10 @@ public final class Main {
               links,
               sourceLabel,
               shortlist,
+              resumes,
               shortlist,
-              onTailor);
+              onTailor,
+              editApplication);
     } else {
       tabs =
           ProfileApplication.createLiveTabs(
@@ -242,8 +251,10 @@ public final class Main {
                   .filter(key -> !key.isBlank())
                   .map(JoobleJobSearch::new),
               shortlist,
+              resumes,
               shortlist,
-              onTailor);
+              onTailor,
+              editApplication);
     }
 
     // Preserve the existing Resumes tab.

@@ -23,8 +23,8 @@ As a user, I want to create or upload multiple resume versions and associate the
 applications so that I can keep track of which resume I submitted to each employer.
 
 ### User Story 3
-As a user, I want to save internship opportunities, update their application statuses, and organize them by priority 
-or deadline so that I can manage my applications in one place.
+As a user, I want to the save internship postings that I intend to apply to under individual profiles, so that I can attach deadlines and files
+which are relevant to each of them.
 
 ### User Story 4
 As a user, I want to have a hub where I can receive a visual summary of my internship application progress, including 
@@ -553,13 +553,70 @@ Additional Notes:
 - The implementation follows Clean Architecture, separating the Swing view, interface adapters, use-case interactor, 
 and external API/data-access services.
 
+### Use Case 14: Create/Edit & Save an extended profile of an internship posting to Shortlist
+Owner: Austin Wu
+
+MVP: Yes
+
+Primary actor: User
+
+Preconditions
+- The application is running and the user is logged in
+- There are internship postings displayed in the search window
+    - Alternatively, there are postings saved in the shortlist
+
+Trigger
+- User double-clicks a job posting, or clicks the 'Save to shortlist' button
+
+Success outcome:
+- The user saves a newly edited/created profile of the internship posting to the shortlist.
+
+Main Success Scenario:
+1. The user selects an internship posting to create or edit its extended profile.
+2. The system retrieves the existing internship profile.
+3. The system creates a view panel to display the profile's editable attributes.
+4. The user edits one or more attributes.
+5. The user selects Save.
+6. The system validates the supplied attributes.
+7. The system saves the internship profile to the user's shortlist.
+8. The system informs the user that the profile has been successfully saved.
+
+Extensions:
+
+2a. The user does not have a saved user profile.
+- The system informs the user that a user profile must be created before creating an extended profile for this posting.
+
+2b. An extended profile does not exist for the selected posting.
+- The system provides a profile with default attributes.
+
+4a. The user chooses to attach a resume.
+- The system allows the user to select one of their saved resumes.
+
+4b. The previously attached resume no longer exists.
+- The system displays the profile as having no attached resume.
+
+5a. The user selects Cancel.
+- The system discards the unsaved changes and closes the editor.
+
+6a. One or more supplied attributes are invalid.
+- The system informs the user and allows them to correct their entries.
+
+7a. The posting is not already shortlisted.
+- The system adds the new internship profile to the shortlist.
+
+7b. The posting is already shortlisted.
+- The system updates its existing internship profile.
+
+7c. Saving fails.
+- The system informs the user and retains their unsaved changes for retry.
+
 ---
 ## Minimal Viable Product (MVP)
 | Team Member | MVP Use Case |
 |-------------|--------------|
 |Emily Kim| Use Case 1: View Resume; Use Case 2: Import Resume; Use case 9: Delete Resume|
 |Jerry Zhou| Use Case 8: Add an Internship Posting to the Shortlist, Use Case 11: View Shortlist|
-|Austin Wu|   
+|Austin Wu Use Case 14: Edit & Save Profile of Internship Posting to Shortlist|   
 |Yuheng Liu| UC4: Search internships on the configured Greenhouse company boards |
 |Lingnan Meng| UC7: View Personalized Internship Recommendations, supported by UC5: Create a Qualification Profile and UC6: Update a Qualification Profile |
 ---

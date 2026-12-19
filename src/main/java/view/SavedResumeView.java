@@ -7,8 +7,6 @@ import interface_adapter.resume.SavedResumeViewModel;
 import interface_adapter.resume.delete_resume.DeleteResumeController;
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
@@ -27,9 +25,7 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
-import javax.swing.SwingConstants;
 
 /**
  * Home screen of the resume feature: a grid of saved resume cards
@@ -37,9 +33,6 @@ import javax.swing.SwingConstants;
  */
 public class SavedResumeView extends JPanel
     implements ActionListener, ResumeStateListener {
-
-  private static final int CARD_WIDTH = 140;
-  private static final int CARD_HEIGHT = 190;
 
   private final String viewName = SavedResumeViewModel.VIEW_NAME;
   private final SavedResumeViewModel viewModel;
@@ -88,8 +81,8 @@ public class SavedResumeView extends JPanel
     resumeList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     resumeList.setLayoutOrientation(JList.HORIZONTAL_WRAP);
     resumeList.setVisibleRowCount(-1);
-    resumeList.setFixedCellWidth(CARD_WIDTH);
-    resumeList.setFixedCellHeight(CARD_HEIGHT);
+    resumeList.setFixedCellWidth(ResumeCardRenderer.CARD_WIDTH);
+    resumeList.setFixedCellHeight(ResumeCardRenderer.CARD_HEIGHT);
     resumeList.setCellRenderer(new ResumeCardRenderer());
     resumeList.getAccessibleContext().setAccessibleName("Saved resumes");
 
@@ -234,53 +227,4 @@ public class SavedResumeView extends JPanel
   /**
    * Draws one card: a thumbnail box with the name and date underneath.
    */
-  private static final class ResumeCardRenderer extends JPanel
-      implements ListCellRenderer<SavedResumeRow> {
-
-    private final JLabel thumbnail = new JLabel("PDF", SwingConstants.CENTER);
-    private final JLabel nameLabel = new JLabel("", SwingConstants.CENTER);
-    private final JLabel dateLabel = new JLabel("", SwingConstants.CENTER);
-
-    ResumeCardRenderer() {
-      super(new BorderLayout(0, 6));
-
-      thumbnail.setOpaque(true);
-      thumbnail.setBackground(Color.WHITE);
-      thumbnail.setForeground(Color.GRAY);
-      thumbnail.setBorder(BorderFactory.createLineBorder(Color.GRAY));
-      thumbnail.setPreferredSize(new Dimension(CARD_WIDTH - 24, 110));
-
-      JPanel text = new JPanel(new GridLayout(2, 1));
-      text.setOpaque(false);
-      text.add(nameLabel);
-      text.add(dateLabel);
-
-      add(thumbnail, BorderLayout.NORTH);
-      add(text, BorderLayout.CENTER);
-      setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-    }
-
-    @Override
-    public Component getListCellRendererComponent(
-        JList<? extends SavedResumeRow> list,
-        SavedResumeRow resume,
-        int index,
-        boolean isSelected,
-        boolean cellHasFocus) {
-
-      nameLabel.setText(resume.getName());
-      dateLabel.setText(resume.getDate());
-
-      Color background = isSelected
-          ? list.getSelectionBackground() : list.getBackground();
-      Color foreground = isSelected
-          ? list.getSelectionForeground() : list.getForeground();
-
-      setBackground(background);
-      nameLabel.setForeground(foreground);
-      dateLabel.setForeground(foreground);
-
-      return this;
-    }
-  }
 }

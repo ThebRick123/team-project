@@ -10,7 +10,7 @@ import java.util.Objects;
 public final class Shortlist {
 
   private final String userId;
-  private final List<JobPosting> postings;
+  private final List<InternshipProfile> postings;
 
   /**
    * Creates an empty shortlist for a user.
@@ -42,13 +42,45 @@ public final class Shortlist {
    */
   public boolean addPosting(JobPosting posting) {
     Objects.requireNonNull(posting, "Posting must not be null.");
-
     if (containsPosting(posting.getStableId())) {
       return false;
     }
+    InternshipProfile profile =
+            new InternshipProfile.InternshipProfileBuilder(posting)
+                    .build();
 
-    postings.add(posting);
+    postings.add(profile);
     return true;
+  }
+
+
+  public boolean addPosting(InternshipProfile profile) {
+    Objects.requireNonNull(profile);
+
+    if (containsPosting(profile.getJob().getStableId())) {
+      return false;
+    }
+
+    postings.add(profile);
+    return true;
+  }
+
+  /**
+   * Retrieves a saved internship profile by its posting's stable identifier.
+   *
+   * @param stableId the stable identifier of the posting
+   * @return the internship profile, or null if not found
+   */
+  public InternshipProfile getProfile(String stableId) {
+    Objects.requireNonNull(stableId, "Stable ID must not be null.");
+
+    for (InternshipProfile profile : postings) {
+      if (profile.getJob().getStableId().equals(stableId)) {
+        return profile;
+      }
+    }
+
+    return null;
   }
 
   /**
@@ -61,7 +93,7 @@ public final class Shortlist {
     Objects.requireNonNull(stableId, "Stable ID must not be null.");
 
     for (int i = 0; i < postings.size(); i++) {
-      if (postings.get(i).getStableId().equals(stableId)) {
+      if (postings.get(i).getJob().getStableId().equals(stableId)) {
         postings.remove(i);
         return true;
       }
@@ -77,20 +109,16 @@ public final class Shortlist {
    * @return true if the posting is present
    */
   public boolean containsPosting(String stableId) {
-    for (JobPosting posting : postings) {
-      if (posting.getStableId().equals(stableId)) {
-        return true;
-      }
-    }
-    return false;
+    return getProfile(stableId) != null;
   }
 
   /**
-   * Returns an unmodifiable snapshot of saved postings.
+   * Returns an unmodifiable snapshot of the list of saved profiles.
+   * The individual internship profiles remain mutable.
    *
-   * @return the saved job postings
+   * @return the saved internship profiles
    */
-  public List<JobPosting> getPostings() {
+  public List<InternshipProfile> getPostings() {
     return List.copyOf(postings);
   }
 }
