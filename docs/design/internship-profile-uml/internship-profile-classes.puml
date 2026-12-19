@@ -1,0 +1,129 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 14
+skinparam defaultFontColor #182F40
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam ArrowColor #4A6371
+skinparam titleFontColor #153A52
+skinparam titleFontSize 22
+skinparam classBorderColor #466273
+skinparam classBackgroundColor #F0F5F8
+skinparam classAttributeIconSize 0
+skinparam nodesep 22
+skinparam ranksep 30
+hide empty members
+hide circle
+left to right direction
+title Shortlist · UC14 Create / Edit Internship Profile
+
+package "Frameworks & Drivers" #F6F1E6 {
+  class FinderView
+  class ShortlistView
+  class EditSearchResultProfileAction
+  class EditSavedProfileAction
+  class EditInternshipProfileAction
+  class EditInternshipProfileApplication
+  class InternshipProfileView
+  class DeadlineSelectionPanel
+  class ResumeAttachmentPanel
+  class FileShortlistDataAccessObject
+  class FileResumeDataAccess
+  class InternshipProfileJsonMapper
+}
+package "Interface Adapters" #EDF3F7 {
+  class SearchResultPostingLookup
+  class EditInternshipProfileController
+  class EditInternshipProfilePresenter
+  class EditInternshipProfileViewModel
+  class EditInternshipProfileState
+}
+package "Use Cases" #EAF4EE {
+  interface EditInternshipProfileInputBoundary {
+    + loadProfile(inputData) : void
+    + saveProfile(inputData) : void
+  }
+  class EditInternshipProfileInteractor
+  interface EditInternshipProfileOutputBoundary {
+    + prepareLoadSuccessView(outputData) : void
+    + prepareSaveSuccessView(outputData) : void
+    + prepareFailView(errorMessage : String) : void
+  }
+  interface EditInternshipProfileDataAccessInterface {
+    + findProfile(userId, postingId) : Optional<InternshipProfile>
+    + saveProfileIfAbsent(userId, profile) : boolean
+    + updateProfileIfPresent(userId, profile) : boolean
+  }
+  interface InternshipProfileResumeDataAccessInterface {
+    + findById(resumeId) : Optional<Resume>
+    + findAllByOwner(ownerId) : List<Resume>
+  }
+  interface ViewShortlistDataAccessInterface
+  interface ProfileRepository
+  enum InternshipProfileMode {
+    CREATE
+    EDIT
+  }
+}
+package "Entities" #E8EDF8 {
+  class Shortlist
+  class InternshipProfile {
+    - job : JobPosting {readOnly}
+    - applied : boolean
+    - attachmentId : String
+    - deadline : LocalDateTime
+  }
+  class JobPosting {
+    + getStableId() : String
+  }
+  class Resume
+}
+
+FinderView ..> EditSearchResultProfileAction : Save to Shortlist
+ShortlistView ..> EditSavedProfileAction : Edit Profile
+EditSearchResultProfileAction --> SearchResultPostingLookup
+EditSearchResultProfileAction ..> EditInternshipProfileAction : CREATE callback
+EditSavedProfileAction --> EditInternshipProfileAction : EDIT
+EditSavedProfileAction --> ViewShortlistDataAccessInterface
+EditSavedProfileAction --> ProfileRepository
+EditInternshipProfileAction --> ProfileRepository
+EditInternshipProfileAction --> EditInternshipProfileApplication
+EditInternshipProfileAction --> InternshipProfileMode
+EditInternshipProfileApplication ..> InternshipProfileView : creates
+InternshipProfileView --> EditInternshipProfileController
+InternshipProfileView --> EditInternshipProfileViewModel
+InternshipProfileView *-- DeadlineSelectionPanel
+InternshipProfileView ..> ResumeAttachmentPanel : creates
+EditInternshipProfileController --> EditInternshipProfileInputBoundary
+EditInternshipProfileController --> InternshipProfileMode
+EditInternshipProfileInteractor ..|> EditInternshipProfileInputBoundary
+EditInternshipProfileInteractor --> EditInternshipProfileOutputBoundary
+EditInternshipProfileInteractor --> EditInternshipProfileDataAccessInterface
+EditInternshipProfileInteractor --> InternshipProfileResumeDataAccessInterface
+EditInternshipProfileInteractor ..> InternshipProfile : builds
+EditInternshipProfileInteractor ..> InternshipProfileMode
+EditInternshipProfilePresenter ..|> EditInternshipProfileOutputBoundary
+EditInternshipProfilePresenter --> EditInternshipProfileViewModel
+EditInternshipProfileViewModel --> EditInternshipProfileState
+FileShortlistDataAccessObject ..|> EditInternshipProfileDataAccessInterface
+FileShortlistDataAccessObject ..|> ViewShortlistDataAccessInterface
+FileShortlistDataAccessObject ..> Shortlist
+FileShortlistDataAccessObject ..> InternshipProfileJsonMapper
+InternshipProfileJsonMapper ..> InternshipProfile
+FileResumeDataAccess ..|> InternshipProfileResumeDataAccessInterface
+FileResumeDataAccess ..> Resume
+Shortlist --> "0..*" InternshipProfile : saved profiles
+InternshipProfile --> "1" JobPosting : job
+
+legend bottom
+  Solid arrow: reference / association
+  Filled diamond: composition
+  Dashed arrow: dependency (including wired callbacks)
+  Dashed triangle: interface realization
+  CREATE and EDIT use the same controller, interactor and editor.
+  The resume attachment is stored by ID, not as a Resume reference.
+  The application assembles the controller, interactor, presenter and view model.
+  DTOs, builder, UI task helpers and secondary dependencies omitted.
+endlegend
+@enduml

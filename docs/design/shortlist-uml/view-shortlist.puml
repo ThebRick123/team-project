@@ -20,61 +20,124 @@ skinparam noteBackgroundColor #FAF6E8
 skinparam noteBorderColor #B7A671
 title UC11 · View Shortlist
 
+actor User as U
 participant "ShortlistView" as V
 participant "ViewShortlist\nAction" as A
+participant "ProfileRepository" as R
 participant "ViewShortlist\nController" as C
 participant "ViewShortlist\nInteractor" as I #DDF0E8
 participant "FileShortlist\nDataAccessObject" as D #FBF1DC
+participant "FileResume\nDataAccess" as RD #FBF1DC
+participant "ViewShortlist\nOutputData" as O
 participant "ViewShortlist\nPresenter" as P
 participant "ViewShortlist\nViewModel" as M
+participant "DesktopPdf\nOpener" as PDF
 
-== Swing UI thread ==
+== Swing UI thread · request shortlist ==
+U -> V : Click Refresh shortlist
+V -> A : run() [reload callback]
 note over V,A
-  Selecting the Shortlist tab triggers action.run()
+  Selecting the Shortlist tab also invokes action.run()
   through ShortlistTabApplication's change listener.
-  Refresh shortlist invokes the same action.
+  Successful UC8 / UC14 saves trigger the same refresh.
 end note
-V -> A : run() [refresh]
-A ->> M : setState(loadingState)\nvia UI executor
+A ->> M : setState(loadingState)\n[UI executor]
 M -> V : property-change event
 V -> V : render(state)
 
-== Local worker ==
-A -> A : load()
-note right of A
-  Scheduled by UiTasks.run().
-  Load saved profile and user ID
-  using ProfileRepository.loadSnapshot().
-end note
-alt Missing or unreadable profile
+== Local worker · resolve user ==
+A -> A : load() [UiTasks.run]
+A -> R : loadSnapshot()
+alt Profile missing or unreadable
+  R --> A : empty / ProfileStorageException
   A -> P : prepareFailView(message)
 else Valid profile
+  R --> A : Optional<SavedProfile>
   A -> C : execute(userId)
   C -> I : execute(inputData)
-  I -> D : getSavedPostings(userId)
-  note right of D
-    Read JSON and reconstruct
-    the user's Shortlist.
-  end note
-  alt Loaded successfully (including empty)
-    D --> I : List<JobPosting>
-    I -> P : prepareSuccessView(outputData)
-    P -> P : Build rows and empty-list message
-  else Storage failure
+
+  == Local worker · load saved internship profiles ==
+  I -> D : getSavedProfiles(userId)
+  alt Shortlist read succeeds
+    D --> I : List<InternshipProfile>
+    note right of D
+      Reconstruct profiles from shortlist JSON.
+      Each profile holds job, applied status,
+      deadline and optional attachment ID.
+    end note
+    opt At least one profile has an attachment ID
+      I -> RD : findAllByOwner(userId)
+      alt Resume read succeeds
+        RD --> I : List<Resume>
+        I -> I : Build resumesById map
+      else Resume storage failure
+        RD --> I : ResumeDataAccessException
+      end
+    end
+  else Shortlist storage failure
     D --> I : IllegalStateException
+  end
+
+  alt All required storage reads succeed
+    I -> O : new ViewShortlistOutputData(profiles, resumesById)
+    I -> P : prepareSuccessView(outputData)
+    P -> O : getProfiles()
+    O --> P : List<InternshipProfile>
+    loop Each saved profile
+      P -> O : getAttachedResume(profile.getAttachmentId())
+      O --> P : Resume or null
+      P -> P : Create SavedResumeRow if resolved;\ncreate ViewShortlistState.Row
+    end
+    P -> P : Build state (empty-list message if no rows)
+  else Storage exception
     I -> P : prepareFailView(message)
   end
 end
 
-== Swing UI thread ==
-P ->> M : setState(state)\nvia UI executor
+== Swing UI thread · render shortlist ==
+P ->> M : setState(successState / errorState)\n[UI executor]
 M -> V : property-change event
+V -> M : getState()
+M --> V : ViewShortlistState
 V -> V : render(state)
+note over V,M
+  Populate Title, Company, Location, Applied, Deadline and Resume columns.
+  Format deadlines and allow deadline sorting in the table.
+  Missing or unresolved attachment IDs display a blank resume name.
+  Clear selection and update button states.
+end note
+
+== Swing UI thread · optional attachment viewing ==
+opt User selects a saved posting
+  U -> V : Select table row
+  V -> V : updateSelection()
+  note right of V
+    View Attachment is enabled only when the selection
+    is valid, loading is false, and attachedResume is non-null.
+  end note
+  opt View Attachment enabled; user clicks it
+    U -> V : Click View Attachment
+    V -> V : viewSelectedAttachment()\nconvert view index to model index
+    V -> V : Retrieve selected SavedResumeRow and its PDF bytes
+    V -> PDF : open(pdf)
+    alt PDF opens
+      PDF -> PDF : Write temporary PDF; open using Desktop
+      PDF --> V : true
+    else Desktop PDF opening unsupported
+      PDF --> V : false
+      V -> V : Display unsupported-PDF message
+    else File or opening error
+      PDF --> V : IOException
+      V -> V : Display attachment-opening error
+    end
+  end
+end
 
 legend bottom
-  DAO call goes through the injected ViewShortlistDataAccessInterface
-  method reference, shortlist::getSavedPostings.
-  Local work does not wait for Finder or Recommendations searches.
-  Executor internals and secondary error paths are abbreviated.
+  ShortlistTabApplication injects the shortlist and resume data-access ports.
+  Calls to the interactor, presenter and DAOs use their injected boundary interfaces.
+  Resume data is read only when a saved profile contains an attachment ID; otherwise the map is empty.
+  View Attachment uses cached presentation data and does not query either DAO again.
+  PDF opening uses the PdfOpener interface; secondary validation and executor internals are abbreviated.
 endlegend
 @enduml

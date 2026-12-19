@@ -15,18 +15,38 @@ skinparam nodesep 22
 skinparam ranksep 30
 hide empty members
 hide circle
-top to bottom direction
+left to right direction
 title Shortlist · UC11 View Shortlist
 
 package "Frameworks & Drivers" #F6F1E6 {
-  class ShortlistView
+  class ShortlistView {
+    - render(state) : void
+    - updateSelection() : void
+    - viewSelectedAttachment() : void
+  }
   class ViewShortlistAction
   class FileShortlistDataAccessObject
+  class FileResumeDataAccess
+  interface PdfOpener {
+    + open(pdf : byte[]) : boolean
+  }
+  class DesktopPdfOpener
 }
 package "Interface Adapters" #EDF3F7 {
   class ViewShortlistController
   class ViewShortlistPresenter
   class ViewShortlistViewModel
+  class ViewShortlistState
+  class "ViewShortlistState.Row" as Row {
+    - applied : boolean
+    - deadline : LocalDateTime
+    + getAttachedResume() : SavedResumeRow
+    + getAttachedResumeName() : String
+  }
+  class SavedResumeRow {
+    + getName() : String
+    + getPdf() : byte[]
+  }
 }
 package "Use Cases" #EAF4EE {
   interface ViewShortlistInputBoundary
@@ -34,38 +54,71 @@ package "Use Cases" #EAF4EE {
   interface ViewShortlistOutputBoundary
   interface ViewShortlistDataAccessInterface {
     + getSavedPostings(userId) : List<JobPosting>
+    + getSavedProfiles(userId) : List<InternshipProfile>
+  }
+  interface ViewShortlistResumeDataAccessInterface {
+    + findAllByOwner(ownerId) : List<Resume>
+  }
+  class ViewShortlistOutputData {
+    + getProfiles() : List<InternshipProfile>
+    + getAttachedResume(attachmentId) : Resume
   }
   interface ProfileRepository
 }
 package "Entities" #E8EDF8 {
   class Shortlist
+  class InternshipProfile {
+    - job : JobPosting {readOnly}
+    - applied : boolean
+    - attachmentId : String
+    - deadline : LocalDateTime
+  }
   class JobPosting
+  class Resume
 }
 
+ShortlistView ..> ViewShortlistAction : refresh callback
+ShortlistView ..> ViewShortlistViewModel : observes
+ShortlistView --> Row : displayed rows
+ShortlistView --> PdfOpener
+DesktopPdfOpener ..|> PdfOpener
+
 ViewShortlistAction --> ViewShortlistController
-ViewShortlistAction ..> ProfileRepository
-ViewShortlistAction ..> ViewShortlistOutputBoundary : error feedback
+ViewShortlistAction --> ProfileRepository
+ViewShortlistAction --> ViewShortlistOutputBoundary : error feedback
+ViewShortlistAction --> ViewShortlistViewModel
+
 ViewShortlistController --> ViewShortlistInputBoundary
 ViewShortlistInteractor ..|> ViewShortlistInputBoundary
 ViewShortlistInteractor --> ViewShortlistOutputBoundary
 ViewShortlistInteractor --> ViewShortlistDataAccessInterface
+ViewShortlistInteractor --> ViewShortlistResumeDataAccessInterface
+ViewShortlistInteractor ..> ViewShortlistOutputData : creates
+ViewShortlistOutputBoundary ..> ViewShortlistOutputData
+
 ViewShortlistPresenter ..|> ViewShortlistOutputBoundary
 ViewShortlistPresenter --> ViewShortlistViewModel
+ViewShortlistPresenter ..> ViewShortlistState : creates
+ViewShortlistViewModel --> ViewShortlistState
+ViewShortlistState --> "0..*" Row : rows
+Row --> "0..1" SavedResumeRow : attachment
+
 FileShortlistDataAccessObject ..|> ViewShortlistDataAccessInterface
+FileResumeDataAccess ..|> ViewShortlistResumeDataAccessInterface
 FileShortlistDataAccessObject ..> Shortlist
-Shortlist --> "0..*" JobPosting : saved postings
-ViewShortlistDataAccessInterface ..> JobPosting
-ShortlistView ..> ViewShortlistViewModel : observes
-ViewShortlistAction --> ViewShortlistViewModel
-ViewShortlistController -[hidden]down-> ViewShortlistInteractor
-ViewShortlistInteractor -[hidden]down-> Shortlist
+Shortlist --> "0..*" InternshipProfile : saved profiles
+InternshipProfile --> "1" JobPosting : job
+ViewShortlistOutputData --> "0..*" InternshipProfile
+ViewShortlistOutputData --> "0..*" Resume : resumesById
 
 legend bottom
   Solid arrow: reference / association
-  Dashed arrow: dependency
+  Dashed arrow: dependency (including wired callbacks)
   Dashed triangle: interface realization
-  ShortlistTabApplication injects shortlist::getSavedPostings
-  as the view data-access port. The file DAO also implements it.
-  DTOs, secondary dependencies and composition root omitted.
+  ShortlistTabApplication injects both shortlist and resume data-access ports.
+  UC11 calls getSavedProfiles; getSavedPostings remains on the shared interface.
+  The presenter maps profiles to rows and creates SavedResumeRow for resolved attachments.
+  View Attachment opens the selected row's PDF through PdfOpener.
+  Input DTO, UI helpers and dependencies belonging to other use cases are omitted.
 endlegend
 @enduml

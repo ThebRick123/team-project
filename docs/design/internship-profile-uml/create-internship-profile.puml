@@ -1,0 +1,164 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 15
+skinparam defaultFontColor #182F40
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam ArrowColor #4A6371
+skinparam titleFontColor #153A52
+skinparam titleFontSize 22
+hide footbox
+skinparam sequenceParticipantBorderColor #48677A
+skinparam sequenceParticipantBackgroundColor #ECF3F7
+skinparam sequenceLifeLineBorderColor #98ABB5
+skinparam sequenceGroupBorderColor #7494A3
+skinparam sequenceGroupBackgroundColor #EAF3F1
+skinparam sequenceDividerBackgroundColor #FFFFFF
+skinparam sequenceMessageAlign center
+skinparam noteBackgroundColor #FAF6E8
+skinparam noteBorderColor #B7A671
+title UC14 · Create Internship Profile (CREATE)
+
+actor User as U
+participant "FinderView" as F
+participant "EditSearchResult\nProfileAction" as A
+participant "SearchResult\nPostingLookup" as L
+participant "EditInternship\nProfileAction" as W
+participant "ProfileRepository" as R
+participant "EditInternship\nProfileApplication" as App
+participant "Internship\nProfileView" as V
+participant "EditInternship\nProfileController" as C
+participant "EditInternship\nProfileInteractor" as I #DDF0E8
+participant "FileShortlist\nDataAccessObject" as D #FBF1DC
+participant "FileResume\nDataAccess" as RD #FBF1DC
+participant "EditInternship\nProfilePresenter" as P
+participant "EditInternship\nProfileViewModel" as M
+participant "ViewShortlist\nAction" as S
+
+== Swing UI thread · select posting ==
+U -> F : Select posting; click\nSave to Shortlist
+F -> A : accept(stableId)
+A -> L : findById(stableId)
+L --> A : Optional<JobPosting>
+break Posting no longer in results
+  A -> U : onFailure callback\n(show error dialog)
+end
+A -> W : accept(posting)
+note right of W
+  Action is configured with CREATE.
+  Quicksave belongs to UC8.
+end note
+
+== Local worker · resolve user ==
+W -> R : loadSnapshot()\n[UiTasks.read]
+R --> W : Optional<SavedProfile>\n[result or error delivered on UI executor]
+
+== Swing UI thread · request editor ==
+break Missing or unreadable student profile
+  W -> U : Show error dialog
+end
+W -> W : openWindow(userId, posting)
+W -> App : loadEditor(userId, posting, CREATE, callbacks)
+note over App,M
+  Assemble a fresh controller, interactor, presenter and view model.
+  Register a one-shot state listener; schedule controller.loadProfile
+  using UiTasks.run. The dialog is not visible yet.
+end note
+
+== Local worker · load profile ==
+App -> C : loadProfile(userId, posting)
+C -> I : loadProfile(inputData)\n[mode = CREATE]
+I -> D : findProfile(userId, posting.getStableId())
+D --> I : Optional<InternshipProfile>
+break Posting already saved
+  I -> P : prepareFailView("This job posting is already saved.")
+  P ->> M : setState(errorState)\n[UI executor]
+  M -> App : property-change event
+  App -> W : onFailure(message)
+  W -> U : Dispose dialog; show duplicate alert
+end
+I -> I : Build default InternshipProfile\n(applied = false, attachmentId = null, deadline = null)
+I -> RD : findAllByOwner(userId)
+RD --> I : List<Resume>
+I -> P : prepareLoadSuccessView(outputData)
+
+== Swing UI thread · display editor ==
+P ->> M : setState(loadedState)\n[UI executor]
+M -> App : property-change event
+App -> M : removePropertyChangeListener(listener)
+App -> V : new InternshipProfileView(...)
+V -> M : addPropertyChangeListener(this)\ngetState()
+M --> V : loadedState
+V -> V : displayProfile(state)
+App -> W : onLoaded(view)
+W -> U : Show modal editor
+note over U,V
+  User may change applied status, deadline or attached resume.
+  These changes are held in the editor until Save.
+end note
+break User cancels or closes editor
+  U -> V : Cancel / close
+  V -> V : closeEditor()
+  V -> M : removePropertyChangeListener(this)
+  V -> V : onClose.run()\n(dispose dialog)
+end
+U -> V : Click Save
+V -> V : Read form; set saving = true\ndisable editing and Cancel
+
+== Local worker · save profile ==
+V -> C : saveProfile(userId, posting, applied,\nattachmentId, deadline) [UiTasks.run]
+C -> I : saveProfile(inputData)\n[mode = CREATE]
+opt Resume selected
+  I -> RD : findById(attachmentId)
+  RD --> I : Optional<Resume>
+  I -> I : Check resume belongs to user
+end
+alt Selected resume unavailable or not owned
+  I -> P : prepareFailView(message)
+else Valid attachment or none
+  I -> I : Build InternshipProfile from input
+  I -> D : saveProfileIfAbsent(userId, profile)
+  note right of D
+    Under file/process locks, recheck posting ID;
+    persist shortlist JSON only if absent.
+  end note
+  alt Saved successfully
+    D --> I : true
+    I -> P : prepareSaveSuccessView(outputData)
+  else Duplicate detected during save
+    D --> I : false
+    I -> P : prepareFailView(message)
+  else Storage failure
+    D --> I : IllegalStateException
+    I -> P : prepareFailView(message)
+  end
+end
+
+== Swing UI thread · save outcome ==
+P ->> M : setState(savedState / errorState)\n[UI executor]
+M -> V : property-change event
+alt Saved
+  V -> U : Show success message
+  V -> S : run() [onSaved / reloadShortlist]
+  note right of S
+    UC11 refresh is scheduled asynchronously.
+  end note
+  V -> V : closeEditor()
+  V -> M : removePropertyChangeListener(this)
+  V -> V : onClose.run()\n(dispose dialog)
+else Failed
+  V -> V : handleFailure(message)\nre-enable editing and Cancel
+  note over U,V
+    Editor remains open; user can retry or cancel.
+    No shortlist refresh is triggered.
+  end note
+end
+
+legend bottom
+  CREATE only; EDIT starts from the Shortlist tab and is documented separately.
+  Calls to the interactor, presenter and DAOs use their injected boundary interfaces.
+  Callback arrows abbreviate Swing dialogs and registered property-change listeners.
+  Worker scheduling, DTO creation, other validation, loading errors and unexpected task failures are abbreviated.
+endlegend
+@enduml
